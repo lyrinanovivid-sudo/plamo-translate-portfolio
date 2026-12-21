@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PLaMo 翻訳 | ローカル確認用デモ</title>
+<style>
+:root{color-scheme:light;--ink:#1c2321;--quiet:#655f54;--surface:#fffdf8;--bg:#f6f3ec;--line:#ded7c8;--accent:#a93628}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 system-ui,sans-serif}
+main{max-width:820px;margin:auto;padding:24px 20px 56px}header{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:16px}
+h1{font:700 27px Georgia,serif;margin:0}h2{font-size:17px;margin:0}small,.muted{color:var(--quiet)}.status{display:flex;gap:10px;align-items:center;margin:18px 0}.dot{width:9px;height:9px;background:#8a806b;border-radius:50%}.online .dot{background:#256d5a}
+section{margin-top:23px}.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+textarea,output{display:block;width:100%;padding:15px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
+textarea{min-height:140px;resize:vertical}output{min-height:110px}button,select{font:inherit;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+button{cursor:pointer}button.primary{background:var(--accent);color:white;border:0;padding:9px 16px}button:disabled{opacity:.5;cursor:not-allowed}#error{color:#96291c;min-height:1.6em}article{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0;overflow-wrap:anywhere}article p{margin:3px 0;white-space:pre-wrap}footer{border-top:1px solid var(--line);margin-top:24px;padding-top:16px}
+</style>
+</head>
+<body>
+<main>
+<header><h1>PLaMo 翻訳</h1><small>ローカル確認用デモ · Muse不要</small></header>
+<div class="status" id="status"><span class="dot"></span><span id="health">サーバー確認中</span><button id="check">再確認</button></div>
+<section>
+<div class="row"><h2><label for="source">原文</label></h2><select id="target" aria-label="翻訳方向"><option value="">自動判定</option><option value="en">英語へ</option><option value="ja">日本語へ</option></select></div>
+<textarea id="source" maxlength="4000" placeholder="翻訳する文章を入力"></textarea>
+<div class="row"><small id="count">0 / 4000文字</small><button class="primary" id="run">翻訳する</button></div>
+<div id="error" role="alert"></div>
+</section>
+<section><div class="row"><h2>訳文</h2><div><small id="timing"></small> <button id="copy" disabled>コピー</button></div></div>
+<output id="result" aria-live="polite">翻訳結果がここに表示されます。</output></section>
+<section><h2>文ごとの処理結果</h2><div id="parts"></div></section>
+<footer class="muted">PLaMo 3 Translate 0.8B / llama.cpp。原文・訳文はこのデモでは履歴として永続保存しません。実際の翻訳には別途モデルの起動が必要です。</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+async function health(){
+ try{const r=await fetch('/api/health');const d=await r.json();
+  $('status').classList.toggle('online',d.online);$('health').textContent=d.online?'翻訳サーバー稼働中':'llama-server 未起動';
+ }catch{$('status').classList.remove('online');$('health').textContent='接続エラー';}
+}
+$('check').onclick=health;$('source').oninput=()=>$('count').textContent=$('source').value.length+' / 4000文字';
+$('run').onclick=async()=>{
+ const text=$('source').value.trim();if(!text){$('error').textContent='原文を入力してください。';return;}
+ $('run').disabled=true;$('copy').disabled=true;$('error').textContent='';$('timing').textContent='';$('parts').replaceChildren();$('result').textContent='翻訳中…';
+ try {
+  const r=await fetch('/api/translate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,target:$('target').value||null})});
+  const data=await r.json();if(!r.ok)throw Error(data.error||'翻訳エラー');
+  $('result').textContent=data.translated_text;$('timing').textContent=data.total_seconds.toFixed(2)+' 秒';$('copy').disabled=false;
+  for(const item of data.per_sentence){const a=document.createElement('article');for(const v of [item.sentence,item.translated,item.seconds.toFixed(2)+' 秒']){const p=document.createElement('p');p.textContent=v;a.append(p);} $('parts').append(a);}
+ }catch(e){$('error').textContent=e.message;$('result').textContent='翻訳できませんでした。';}
+ finally{$('run').disabled=false;}
+};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('result').textContent);$('copy').textContent='コピー済み';setTimeout(()=>$('copy').textContent='コピー',1500);}catch{$('error').textContent='コピーできませんでした。訳文を選択してコピーしてください。';}};
+health();
+</script>
+</body></html>
